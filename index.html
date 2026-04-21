@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Polaroid Photo Wrapper</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons: A beautiful icon library replacing Lucide for vanilla HTML -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      overflow: hidden; /* Handle overflow via flexbox inner scroll */
+      touch-action: none; /* Prevent iOS bounce/scroll on whole page */
+    }
+    
+    /* Hide scrollbar for clean look */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    
+    .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+
+    /* Remove outline on inputs */
+    input:focus { outline: none; }
+    
+    .checkerboard-bg {
+      background-image: linear-gradient(45deg, #f0f0f0 25%, transparent 25%), 
+                        linear-gradient(-45deg, #f0f0f0 25%, transparent 25%), 
+                        linear-gradient(45deg, transparent 75%, #f0f0f0 75%), 
+                        linear-gradient(-45deg, transparent 75%, #f0f0f0 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col font-sans transition-colors duration-500 overflow-hidden relative" id="app-body">
+
+  <header class="h-14 md:h-16 flex-shrink-0 bg-white/80 backdrop-blur-md border-b border-pink-100 flex items-center justify-between px-4 md:px-6 shadow-sm z-20">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 md:w-8 md:h-8 rounded-lg bg-gradient-to-tr from-pink-400 to-red-400 flex items-center justify-center text-white font-bold shadow-md text-sm md:text-base">
+        P
+      </div>
+      <h1 class="font-bold text-lg md:text-xl text-gray-800 tracking-tight hidden sm:block">Polaroid</h1>
+    </div>
+
+    <div class="flex items-center gap-2 md:gap-3">
+      <button id="btn-upload" class="flex items-center gap-1.5 md:gap-2 px-3 py-1.5 md:px-4 md:py-2 bg-pink-50 text-pink-600 rounded-full hover:bg-pink-100 transition-colors font-medium text-xs md:text-sm">
+        <i class="ph-bold ph-upload-simple"></i> <span class="hidden xs:inline">Upload</span>
+      </button>
+      <input type="file" id="file-input" accept="image/*" class="hidden" />
+      
+      <div class="h-4 md:h-6 w-px bg-gray-200 mx-1"></div>
+      
+      <button id="btn-random" class="flex items-center gap-1.5 px-2 md:px-4 py-1.5 md:py-2 text-gray-600 hover:bg-gray-100 rounded-full transition-colors text-xs md:text-sm">
+        <i class="ph-bold ph-arrows-clockwise"></i> <span class="hidden sm:inline">Theme</span>
+      </button>
+      
+      <button id="btn-export" class="flex items-center gap-1.5 md:gap-2 px-4 py-1.5 md:px-6 md:py-2 bg-gradient-to-r from-pink-500 to-rose-500 text-white rounded-full hover:shadow-lg hover:shadow-pink-200 transition-all font-medium text-xs md:text-sm ml-1 md:ml-2">
+        <i class="ph-bold ph-download-simple"></i> <span class="hidden xs:inline">Save</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+    
+    <!-- Desktop Left Sidebar -->
+    <aside class="hidden md:flex w-20 bg-white/60 backdrop-blur-sm border-r border-pink-100 flex-col items-center py-6 gap-4 z-10 shadow-[4px_0_24px_rgba(0,0,0,0.02)]">
+      <button class="tool-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200" data-tool="pointer">
+        <i class="ph-bold ph-cursor text-xl drop-shadow-sm"></i>
+        <span class="text-[10px] font-medium mt-1 opacity-0 group-hover:opacity-100 absolute -bottom-5 transition-opacity whitespace-nowrap text-gray-500">Select</span>
+      </button>
+      <button class="tool-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200" data-tool="text">
+        <i class="ph-bold ph-text-t text-xl drop-shadow-sm"></i>
+        <span class="text-[10px] font-medium mt-1 opacity-0 group-hover:opacity-100 absolute -bottom-5 transition-opacity whitespace-nowrap text-gray-500">Text</span>
+      </button>
+      <button class="tool-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200" data-tool="draw">
+        <i class="ph-bold ph-pen-nib text-xl drop-shadow-sm"></i>
+        <span class="text-[10px] font-medium mt-1 opacity-0 group-hover:opacity-100 absolute -bottom-5 transition-opacity whitespace-nowrap text-gray-500">Draw</span>
+      </button>
+      
+      <div class="w-10 h-px bg-gray-200 my-2"></div>
+      
+      <button class="shape-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200 text-gray-500 hover:bg-gray-50" data-shape="rect">
+        <i class="ph-bold ph-square text-xl"></i>
+      </button>
+      <button class="shape-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200 text-gray-500 hover:bg-gray-50" data-shape="circle">
+        <i class="ph-bold ph-circle text-xl"></i>
+      </button>
+      <button class="shape-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200 text-gray-500 hover:bg-gray-50" data-shape="triangle">
+        <i class="ph-bold ph-triangle text-xl"></i>
+      </button>
+    </aside>
+
+    <section class="flex-1 flex items-start justify-center relative overflow-y-auto overflow-x-hidden p-0 md:p-8 touch-pan-y" id="canvas-section">
+      <div class="absolute inset-0 z-0 min-h-full" id="canvas-bg-overlay"></div>
+
+      <div id="export-wrapper" class="p-8 md:p-12 transition-transform duration-300 origin-top relative z-10 mx-auto">
+        <div id="polaroid-frame" class="relative transition-all duration-300 ease-out flex flex-col shrink-0 rounded-lg">
+          
+          <!-- Wrapper for dynamically generated photo slots -->
+          <div id="photo-slots-container" class="flex w-full h-full relative" style="border-radius: 2px;">
+            <!-- DOM inserted by JS based on layout -->
+          </div>
+
+          <!-- Drawing Canvas -->
+          <canvas id="draw-canvas" class="absolute z-10 touch-none pointer-events-none w-full h-full"></canvas>
+
+          <!-- Objects Layer (Text, Shapes) -->
+          <div id="objects-layer" class="absolute inset-0 z-20 pointer-events-none"></div>
+
+        </div>
+      </div>
+    </section>
+
+    <aside id="properties-panel" class="fixed md:relative bottom-[64px] md:bottom-0 left-0 right-0 md:w-72 bg-white/95 md:bg-white/80 backdrop-blur-xl rounded-t-3xl md:rounded-none shadow-[0_-10px_40px_rgba(0,0,0,0.1)] md:shadow-[-4px_0_24px_rgba(0,0,0,0.02)] md:border-l border-pink-100 z-30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] flex flex-col translate-y-[120%] md:translate-y-0">
+      
+      <!-- Mobile Sheet Handle -->
+      <div class="md:hidden flex items-center justify-between p-4 pb-2 border-b border-gray-100">
+        <span class="text-sm font-bold text-gray-700">Settings</span>
+        <button id="btn-close-settings" class="p-1 bg-gray-100 rounded-full text-gray-500">
+          <i class="ph-bold ph-x text-base"></i>
+        </button>
+      </div>
+      
+      <div class="p-5 md:p-6 overflow-y-auto max-h-[50vh] md:max-h-full w-full" id="properties-content">
+        <!-- Content dynamically injected by JS based on selected tool/object -->
+      </div>
+    </aside>
+
+    <nav class="md:hidden h-16 flex-shrink-0 bg-white border-t border-gray-200 flex items-center justify-between px-2 pb-safe z-40 relative">
+      <button class="mobile-tool-btn flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors" data-tool="pointer">
+        <i class="ph-bold ph-cursor text-xl"></i>
+        <span class="text-[10px] font-medium">Select</span>
+      </button>
+      <button class="mobile-tool-btn flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors" data-tool="text">
+        <i class="ph-bold ph-text-t text-xl"></i>
+        <span class="text-[10px] font-medium">Text</span>
+      </button>
+      <button class="mobile-tool-btn flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors" data-tool="draw">
+        <i class="ph-bold ph-pen-nib text-xl"></i>
+        <span class="text-[10px] font-medium">Draw</span>
+      </button>
+      <button class="mobile-tool-btn flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors" data-tool="shapes">
+        <i class="ph-bold ph-shapes text-xl"></i>
+        <span class="text-[10px] font-medium">Shapes</span>
+      </button>
+      
+      <div class="w-px h-8 bg-gray-200 mx-1"></div>
+      
+      <button id="mobile-settings-btn" class="flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors text-gray-500">
+        <i class="ph-bold ph-sliders-horizontal text-xl"></i>
+        <span class="text-[10px] font-medium">Settings</span>
+      </button>
+    </nav>
+  </main>
+
+  <script>
+    const THEMES = [
+      { name: 'Sweet Pink', frame: '#FFFFFF', bg: '#ffe5ec', text: '#ff4d6d', draw: '#ff4d6d' },
+      { name: 'Sky Blue', frame: '#FFFFFF', bg: '#e0f4ff', text: '#0077b6', draw: '#00b4d8' },
+      { name: 'Vintage Diary', frame: '#fdf6e3', bg: '#e9ecef', text: '#5c4d42', draw: '#8a5a44' },
+      { name: 'Kawaii Pop', frame: '#FFF3CD', bg: '#caffbf', text: '#ff006e', draw: '#8338ec' },
+      { name: 'Dark Mood', frame: '#222222', bg: '#1a1a1a', text: '#e0e0e0', draw: '#ffffff' },
+      { name: 'Classic', frame: '#FFFFFF', bg: '#f3f4f6', text: '#000000', draw: '#000000' },
+    ];
+    
+    const PRESET_COLORS = ['#FFFFFF', '#ffe5ec', '#e0f4ff', '#FFF3CD', '#caffbf', '#fdf6e3', '#ff4d6d', '#222222', '#000000'];
+    const FONTS = ['Inter, sans-serif', '"Comic Sans MS", cursive', '"Courier New", monospace', 'Impact, sans-serif', '"Times New Roman", serif'];
+    
+    const FILTERS = [
+      { name: 'Normal', value: 'none' },
+      { name: 'Vintage', value: 'sepia(0.8) contrast(1.2) brightness(0.9) saturate(0.8)' },
+      { name: 'B&W', value: 'grayscale(100%) contrast(1.2)' },
+      { name: 'Warm', value: 'sepia(0.4) saturate(1.5) contrast(1.1)' },
+      { name: 'Cold', value: 'saturate(1.2) contrast(1.1) hue-rotate(180deg) brightness(1.1)' },
+      { name: 'Faded', value: 'contrast(0.8) brightness(1.2) saturate(0.6)' },
+    ];
+
+    // Global State
+    let state = {
+      appBgColor: THEMES[0].bg,
+      activeTool: 'pointer',
+      layout: 'single', // 'single' | 'strip'
+      photos: [null, null, null, null],
+      photoTransforms: [
+        { scale: 1, x: 0, y: 0 }, { scale: 1, x: 0, y: 0 },
+        { scale: 1, x: 0, y: 0 }, { scale: 1, x: 0, y: 0 }
+      ],
+      selectedSlot: 0,
+      frameColor: THEMES[0].frame,
+      photoFilter: 'none',
+      framePadding: 24,
+      bottomPadding: 80,
+      shadowSize: 20,
+      objects: [],
+      selectedId: null,
+      drawColor: THEMES[0].draw,
+      brushSize: 5,
+      isEraser: false,
+      mobileScale: 1,
+      showMobileSettings: false,
+      isDrawing: false,
+      isExporting: false
+    };
+
+    // DOM Elements
+    const els = {
+      body: document.getElementById('app-body'),
+      exportWrapper: document.getElementById('export-wrapper'),
+      polaroidFrame: document.getElementById('polaroid-frame'),
+      photoSlotsContainer: document.getElementById('photo-slots-container'),
+      drawCanvas: document.getElementById('draw-canvas'),
+      objectsLayer: document.getElementById('objects-layer'),
+      propertiesContent: document.getElementById('properties-content'),
+      propertiesPanel: document.getElementById('properties-panel'),
+      fileInput: document.getElementById('file-input')
+    };
+
+    let drawCtx = els.drawCanvas.getContext('2d');
+
+    
+    // Updates UI classes based on state changes
+    function renderToolUI() {
+      // Desktop Tools
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        const isActive = state.activeTool === btn.dataset.tool;
+        btn.className = `tool-btn relative group flex flex-col items-center justify-center w-14 h-14 rounded-2xl transition-all duration-200 ${isActive ? 'bg-pink-100 text-pink-600 shadow-inner' : 'bg-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-800'}`;
+        btn.querySelector('i').classList.toggle('drop-shadow-sm', isActive);
+      });
+
+      // Mobile Tools
+      document.querySelectorAll('.mobile-tool-btn').forEach(btn => {
+        // Shapes in mobile opens settings instead of staying active
+        const isActive = state.activeTool === btn.dataset.tool && btn.dataset.tool !== 'shapes';
+        btn.className = `mobile-tool-btn flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors ${isActive ? 'text-pink-600' : 'text-gray-500'}`;
+      });
+
+      // Settings Panel Visibility (Mobile)
+      els.propertiesPanel.style.transform = state.showMobileSettings || window.innerWidth >= 768 ? 'translateY(0)' : 'translateY(120%)';
+      document.getElementById('mobile-settings-btn').className = `flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors ${state.showMobileSettings ? 'text-pink-600' : 'text-gray-500'}`;
+      
+      renderPropertiesPanel();
+      renderPolaroidBox();
+      updateCanvasPointerEvents();
+    }
+
+    function renderPolaroidBox() {
+      els.body.style.backgroundColor = state.appBgColor;
+      els.polaroidFrame.style.backgroundColor = state.frameColor;
+      els.polaroidFrame.style.padding = `${state.framePadding}px ${state.framePadding}px ${state.bottomPadding}px ${state.framePadding}px`;
+      els.polaroidFrame.style.boxShadow = `0 ${state.shadowSize}px ${state.shadowSize * 2.5}px rgba(0,0,0,0.15)`;
+      els.polaroidFrame.style.width = '400px';
+      els.polaroidFrame.style.minWidth = '400px';
+      els.polaroidFrame.style.height = state.layout === 'single' ? '480px' : 'auto';
+      els.polaroidFrame.style.minHeight = state.layout === 'single' ? '480px' : 'auto';
+      els.polaroidFrame.style.gap = state.layout === 'strip' ? '12px' : '0px';
+
+      renderPhotoSlots();
+    }
+
+    function renderPhotoSlots() {
+      els.photoSlotsContainer.innerHTML = '';
+      els.photoSlotsContainer.className = state.layout === 'single' 
+        ? 'flex w-full h-full flex-1 bg-gray-100 relative overflow-hidden shadow-inner border border-black/5 checkerboard-bg' 
+        : 'flex flex-col gap-3 w-full relative';
+      
+      if(state.layout === 'single') els.photoSlotsContainer.style.minHeight = '380px';
+      else els.photoSlotsContainer.style.minHeight = 'auto';
+
+      const renderSlot = (index, isSingle) => {
+        const slotDiv = document.createElement('div');
+        slotDiv.className = isSingle 
+          ? 'absolute inset-0 origin-center w-full h-full z-0' 
+          : `w-full aspect-[4/3] bg-gray-100 relative overflow-hidden shadow-inner border border-black/5 z-0 checkerboard-bg ${state.selectedSlot === index && state.activeTool === 'pointer' ? 'ring-2 ring-pink-400 ring-inset' : ''}`;
+        
+        if (!isSingle) slotDiv.style.borderRadius = '2px';
+
+        const photoUrl = state.photos[index];
+        if (photoUrl) {
+          const imgDiv = document.createElement('div');
+          imgDiv.className = 'absolute w-full h-full origin-center';
+          imgDiv.style.backgroundImage = `url("${photoUrl}")`;
+          imgDiv.style.backgroundSize = 'cover';
+          imgDiv.style.backgroundPosition = 'center';
+          imgDiv.style.backgroundRepeat = 'no-repeat';
+          imgDiv.style.filter = state.photoFilter;
+          const t = state.photoTransforms[index];
+          imgDiv.style.transform = `scale(${t.scale}) translate(${t.x}px, ${t.y}px)`;
+          imgDiv.style.cursor = state.activeTool === 'pointer' ? 'move' : 'default';
+
+          // Photo Dragging Events
+          const handleDrag = (e) => {
+            if(state.activeTool !== 'pointer') return;
+            e.preventDefault(); e.stopPropagation();
+            
+            // Set active slot and re-render properties to show correct zoom
+            if (state.selectedSlot !== index) {
+              state.selectedSlot = index;
+              renderPropertiesPanel(); 
+              if(!isSingle) renderPhotoSlots(); // Refresh border ring
+            }
+
+            const startX = e.clientX || (e.touches && e.touches[0].clientX);
+            const startY = e.clientY || (e.touches && e.touches[0].clientY);
+            const initialX = state.photoTransforms[index].x;
+            const initialY = state.photoTransforms[index].y;
+            const currentScale = state.photoTransforms[index].scale;
+
+            const onMove = (moveEv) => {
+              const clientX = moveEv.clientX || (moveEv.touches && moveEv.touches[0].clientX);
+              const clientY = moveEv.clientY || (moveEv.touches && moveEv.touches[0].clientY);
+              const dx = (clientX - startX) / (currentScale * state.mobileScale);
+              const dy = (clientY - startY) / (currentScale * state.mobileScale);
+              
+              state.photoTransforms[index].x = initialX + dx;
+              state.photoTransforms[index].y = initialY + dy;
+              imgDiv.style.transform = `scale(${currentScale}) translate(${state.photoTransforms[index].x}px, ${state.photoTransforms[index].y}px)`;
+            };
+
+            const onUp = () => {
+              document.removeEventListener('mousemove', onMove);
+              document.removeEventListener('mouseup', onUp);
+              document.removeEventListener('touchmove', onMove);
+              document.removeEventListener('touchend', onUp);
+            };
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+            document.addEventListener('touchmove', onMove, { passive: false });
+            document.addEventListener('touchend', onUp);
+          };
+
+          imgDiv.addEventListener('mousedown', handleDrag);
+          imgDiv.addEventListener('touchstart', handleDrag);
+          
+          if(isSingle) {
+             slotDiv.appendChild(imgDiv);
+          } else {
+             slotDiv.appendChild(imgDiv);
+             // Click to select slot wrapper
+             slotDiv.addEventListener('click', () => {
+               if(state.activeTool === 'pointer') {
+                 state.selectedSlot = index;
+                 renderPropertiesPanel();
+                 renderPhotoSlots();
+               }
+             });
+          }
+        } else {
+          // Empty State
+          const emptyDiv = document.createElement('div');
+          emptyDiv.className = 'absolute inset-0 flex flex-col items-center justify-center text-gray-400 gap-2 cursor-pointer hover:bg-gray-200 transition-colors bg-white/50 backdrop-blur-sm z-0';
+          emptyDiv.innerHTML = `<i class="ph-bold ph-image text-3xl opacity-50"></i><span class="text-xs font-medium">Add Photo ${isSingle ? '' : (index+1)}</span>`;
+          emptyDiv.addEventListener('click', () => {
+            state.selectedSlot = index;
+            els.fileInput.click();
+          });
+          slotDiv.appendChild(emptyDiv);
+        }
+
+        els.photoSlotsContainer.appendChild(slotDiv);
+      };
+
+      if (state.layout === 'single') {
+        renderSlot(0, true);
+      } else {
+        for(let i=0; i<4; i++) renderSlot(i, false);
+      }
+
+      // Re-position absolute elements to fit inner boundaries
+      setTimeout(resizeCanvas, 0);
+    }
+
+    function renderObjects() {
+      els.objectsLayer.innerHTML = '';
+      
+      state.objects.forEach(obj => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'absolute pointer-events-auto origin-center';
+        wrapper.style.left = obj.x + 'px';
+        wrapper.style.top = obj.y + 'px';
+        wrapper.style.opacity = obj.opacity;
+        wrapper.style.cursor = state.activeTool === 'pointer' ? 'move' : 'default';
+        wrapper.style.outline = state.selectedId === obj.id ? '2px dashed #ff4d6d' : 'none';
+        wrapper.style.outlineOffset = '4px';
+
+        // Drag functionality
+        const handleDragStart = (e) => {
+          if (state.activeTool !== 'pointer') return;
+          e.stopPropagation();
+          state.selectedId = obj.id;
+          
+          if (window.innerWidth < 768) state.showMobileSettings = true;
+          renderToolUI();
+
+          const startX = e.clientX || (e.touches && e.touches[0].clientX);
+          const startY = e.clientY || (e.touches && e.touches[0].clientY);
+          const initialX = obj.x;
+          const initialY = obj.y;
+
+          const onMove = (moveEv) => {
+            moveEv.preventDefault(); // Stop touch scrolling
+            const clientX = moveEv.clientX || (moveEv.touches && moveEv.touches[0].clientX);
+            const clientY = moveEv.clientY || (moveEv.touches && moveEv.touches[0].clientY);
+            const dx = (clientX - startX) / state.mobileScale;
+            const dy = (clientY - startY) / state.mobileScale;
+            
+            obj.x = initialX + dx;
+            obj.y = initialY + dy;
+            wrapper.style.left = obj.x + 'px';
+            wrapper.style.top = obj.y + 'px';
+          };
+
+          const onUp = () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.removeEventListener('touchmove', onMove);
+            document.removeEventListener('touchend', onUp);
+          };
+
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+          document.addEventListener('touchmove', onMove, { passive: false });
+          document.addEventListener('touchend', onUp);
+        };
+
+        wrapper.addEventListener('mousedown', handleDragStart);
+        wrapper.addEventListener('touchstart', handleDragStart, { passive: false });
+
+        // Object Content
+        if (obj.type === 'text') {
+          if (state.isExporting) {
+            const textDiv = document.createElement('div');
+            textDiv.className = 'bg-transparent border-none outline-none text-center whitespace-pre';
+            textDiv.style.color = obj.color;
+            textDiv.style.fontSize = obj.fontSize + 'px';
+            textDiv.style.fontFamily = obj.fontBox || 'Inter';
+            textDiv.style.width = Math.max(100, obj.text.length * (obj.fontSize * 0.6)) + 'px';
+            textDiv.style.lineHeight = 'normal';
+            textDiv.innerText = obj.text;
+            wrapper.appendChild(textDiv);
+          } else {
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = obj.text;
+            input.className = 'bg-transparent border-none outline-none text-center block';
+            input.style.color = obj.color;
+            input.style.fontSize = obj.fontSize + 'px';
+            input.style.fontFamily = obj.fontBox || 'Inter';
+            input.style.width = Math.max(100, obj.text.length * (obj.fontSize * 0.6)) + 'px';
+            
+            input.addEventListener('input', (e) => {
+              obj.text = e.target.value;
+              input.style.width = Math.max(100, obj.text.length * (obj.fontSize * 0.6)) + 'px';
+            });
+            wrapper.appendChild(input);
+          }
+        } else if (obj.type === 'shape') {
+          const shapeNode = document.createElement('div');
+          if (obj.shapeType === 'rect') {
+            shapeNode.style.width = obj.width + 'px';
+            shapeNode.style.height = obj.height + 'px';
+            shapeNode.style.backgroundColor = obj.color;
+          } else if (obj.shapeType === 'circle') {
+            shapeNode.style.width = (obj.radius * 2) + 'px';
+            shapeNode.style.height = (obj.radius * 2) + 'px';
+            shapeNode.style.borderRadius = '50%';
+            shapeNode.style.backgroundColor = obj.color;
+          } else if (obj.shapeType === 'triangle') {
+            shapeNode.style.width = '0';
+            shapeNode.style.height = '0';
+            shapeNode.style.borderLeft = (obj.size / 2) + 'px solid transparent';
+            shapeNode.style.borderRight = (obj.size / 2) + 'px solid transparent';
+            shapeNode.style.borderBottom = obj.size + 'px solid ' + obj.color;
+          }
+          wrapper.appendChild(shapeNode);
+        }
+
+        els.objectsLayer.appendChild(wrapper);
+      });
+    }
+
+    function resizeCanvas() {
+      // Fit canvas exactly over the photo slot boundaries
+      const containerRect = els.polaroidFrame.getBoundingClientRect();
+      const slotsRect = els.photoSlotsContainer.getBoundingClientRect();
+      
+      // Calculate offset inside the polaroid frame
+      const topOffset = (slotsRect.top - containerRect.top) / state.mobileScale;
+      const leftOffset = (slotsRect.left - containerRect.left) / state.mobileScale;
+      const w = slotsRect.width / state.mobileScale;
+      const h = slotsRect.height / state.mobileScale;
+
+      els.drawCanvas.style.top = topOffset + 'px';
+      els.drawCanvas.style.left = leftOffset + 'px';
+      els.drawCanvas.style.width = w + 'px';
+      els.drawCanvas.style.height = h + 'px';
+      
+      // Set logical resolution
+      // Only resize if logical dimensions changed to prevent wiping existing drawings
+      if(els.drawCanvas.width !== Math.floor(w) || els.drawCanvas.height !== Math.floor(h)){
+        els.drawCanvas.width = w;
+        els.drawCanvas.height = h;
+        
+        drawCtx = els.drawCanvas.getContext('2d');
+        drawCtx.lineCap = 'round';
+        drawCtx.lineJoin = 'round';
+      }
+    }
+
+    function updateCanvasPointerEvents() {
+      if (state.activeTool === 'draw') {
+        els.drawCanvas.style.pointerEvents = 'auto';
+        els.drawCanvas.style.cursor = state.isEraser ? 'cell' : 'crosshair';
+        els.photoSlotsContainer.style.pointerEvents = 'none'; // Prevent photo drag
+      } else {
+        els.drawCanvas.style.pointerEvents = 'none';
+        els.photoSlotsContainer.style.pointerEvents = 'auto';
+      }
+    }
+
+    function getCanvasCoords(e) {
+      const rect = els.drawCanvas.getBoundingClientRect();
+      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+      // Adjust for mobile scale directly based on current bounding rect vs true canvas res
+      const scaleX = els.drawCanvas.width / rect.width;
+      const scaleY = els.drawCanvas.height / rect.height;
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+      };
+    }
+
+    function startDrawing(e) {
+      if (state.activeTool !== 'draw') return;
+      e.preventDefault();
+      state.isDrawing = true;
+      const coords = getCanvasCoords(e);
+      drawCtx.beginPath();
+      drawCtx.moveTo(coords.x, coords.y);
+    }
+
+    function draw(e) {
+      if (!state.isDrawing || state.activeTool !== 'draw') return;
+      e.preventDefault();
+      const coords = getCanvasCoords(e);
+      
+      if (state.isEraser) {
+        drawCtx.globalCompositeOperation = 'destination-out';
+        drawCtx.lineWidth = state.brushSize * 2;
+      } else {
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.strokeStyle = state.drawColor;
+        drawCtx.lineWidth = state.brushSize;
+      }
+      
+      drawCtx.lineTo(coords.x, coords.y);
+      drawCtx.stroke();
+    }
+
+    function stopDrawing() {
+      if (state.isDrawing) {
+        drawCtx.closePath();
+        state.isDrawing = false;
+      }
+    }
+
+    els.drawCanvas.addEventListener('mousedown', startDrawing);
+    els.drawCanvas.addEventListener('mousemove', draw);
+    els.drawCanvas.addEventListener('mouseup', stopDrawing);
+    els.drawCanvas.addEventListener('mouseleave', stopDrawing);
+    els.drawCanvas.addEventListener('touchstart', startDrawing, {passive:false});
+    els.drawCanvas.addEventListener('touchmove', draw, {passive:false});
+    els.drawCanvas.addEventListener('touchend', stopDrawing);
+    els.drawCanvas.addEventListener('touchcancel', stopDrawing);
+
+    function renderPropertiesPanel() {
+      let html = '<h2 class="hidden md:block text-sm font-bold text-gray-400 uppercase tracking-wider mb-6">Properties</h2>';
+      
+      if (state.activeTool === 'draw') {
+        // Draw Settings
+        html += `
+          <div class="space-y-5 md:space-y-6">
+            <div class="flex gap-2 p-1 bg-gray-100 rounded-lg">
+              <button onclick="setEraser(false)" class="flex-1 py-2 text-sm rounded-md font-medium flex items-center justify-center gap-2 transition-colors ${!state.isEraser ? 'bg-white shadow-sm text-pink-600' : 'text-gray-500'}"><i class="ph-bold ph-pen-nib"></i> Pen</button>
+              <button onclick="setEraser(true)" class="flex-1 py-2 text-sm rounded-md font-medium flex items-center justify-center gap-2 transition-colors ${state.isEraser ? 'bg-white shadow-sm text-pink-600' : 'text-gray-500'}"><i class="ph-bold ph-eraser"></i> Eraser</button>
+            </div>
+            
+            ${!state.isEraser ? `
+              <div class="space-y-2.5 md:space-y-3">
+                <label class="text-sm font-medium text-gray-700">Color</label>
+                <div class="flex flex-wrap gap-2" id="draw-colors-container">
+                  ${PRESET_COLORS.map(c => `<button onclick="setDrawColor('${c}')" class="w-8 h-8 rounded-full border-2 ${state.drawColor === c ? 'border-pink-500 scale-110' : 'border-transparent shadow-sm'} transition-transform" style="background-color: ${c}"></button>`).join('')}
+                  <div class="relative w-8 h-8 rounded-full shadow-sm hover:scale-110 transition-transform cursor-pointer border border-gray-200" style="background: conic-gradient(from 180deg, red, yellow, lime, aqua, blue, magenta, red)">
+                    <input type="color" value="${state.drawColor}" onchange="setDrawColor(this.value)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+            
+            <div class="space-y-2.5 md:space-y-3">
+              <label class="text-sm font-medium text-gray-700">Brush Size</label>
+              <input type="range" min="1" max="30" value="${state.brushSize}" oninput="state.brushSize = parseInt(this.value); renderToolUI()" class="w-full accent-pink-500" />
+            </div>
+          </div>
+        `;
+      } else if (state.selectedId) {
+        // Object Settings (Text/Shape)
+        const obj = state.objects.find(o => o.id === state.selectedId);
+        if(!obj) return;
+
+        html += `
+          <div class="space-y-5 md:space-y-6">
+            <div class="flex justify-between items-center">
+              <span class="text-sm font-bold text-gray-700 capitalize">${obj.type} Options</span>
+              <button onclick="deleteObject('${obj.id}')" class="text-red-500 hover:bg-red-50 p-2 rounded-full transition-colors"><i class="ph-bold ph-trash text-lg"></i></button>
+            </div>
+            
+            ${obj.type === 'text' ? `
+              <div class="space-y-2">
+                <select class="w-full p-2 border border-gray-200 rounded-lg text-sm bg-gray-50 outline-none" onchange="updateObject('${obj.id}', 'fontBox', this.value)">
+                  ${FONTS.map(f => `<option value='${f}' ${obj.fontBox === f ? 'selected' : ''}>${f.split(',')[0].replace(/'|"/g, '')}</option>`).join('')}
+                </select>
+              </div>
+              <div class="space-y-2">
+                <label class="text-xs font-medium text-gray-500">Size</label>
+                <input type="range" min="12" max="120" value="${obj.fontSize}" oninput="updateObject('${obj.id}', 'fontSize', parseInt(this.value))" class="w-full accent-pink-500" />
+              </div>
+            ` : ''}
+
+            <div class="space-y-2.5">
+              <label class="text-xs font-medium text-gray-500">Color</label>
+              <div class="flex flex-wrap gap-2">
+                ${PRESET_COLORS.map(c => `<button onclick="updateObject('${obj.id}', 'color', '${c}')" class="w-8 h-8 rounded-full shadow-sm border border-gray-100 transition-transform ${obj.color === c ? 'scale-110 ring-2 ring-pink-400' : ''}" style="background-color: ${c}"></button>`).join('')}
+                <div class="relative w-8 h-8 rounded-full shadow-sm hover:scale-110 transition-transform cursor-pointer border border-gray-200" style="background: conic-gradient(from 180deg, red, yellow, lime, aqua, blue, magenta, red)">
+                  <input type="color" value="${obj.color}" onchange="updateObject('${obj.id}', 'color', this.value)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        // Global Settings
+        html += `
+          <div class="space-y-5 md:space-y-6">
+            
+            <div class="space-y-2.5">
+              <label class="text-sm font-medium text-gray-700">Layout</label>
+              <div class="flex gap-2 p-1 bg-gray-100 rounded-lg">
+                <button onclick="setLayout('single')" class="flex-1 py-1.5 text-xs rounded-md font-medium transition-colors ${state.layout === 'single' ? 'bg-white shadow-sm text-pink-600' : 'text-gray-500'}">Single</button>
+                <button onclick="setLayout('strip')" class="flex-1 py-1.5 text-xs rounded-md font-medium transition-colors ${state.layout === 'strip' ? 'bg-white shadow-sm text-pink-600' : 'text-gray-500'}">4-Strip</button>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 md:space-y-3">
+              <label class="text-sm font-medium text-gray-700 flex items-center gap-2"><i class="ph-bold ph-palette"></i> Frame Color</label>
+              <div class="flex flex-wrap gap-2">
+                ${PRESET_COLORS.map(c => `<button onclick="setFrameColor('${c}')" class="w-8 h-8 rounded-full border-2 ${state.frameColor === c ? 'border-pink-500 scale-110' : 'border-transparent shadow-sm'} transition-transform" style="background-color: ${c}"></button>`).join('')}
+                <div class="relative w-8 h-8 rounded-full shadow-sm hover:scale-110 transition-transform cursor-pointer border border-gray-200" style="background: conic-gradient(from 180deg, red, yellow, lime, aqua, blue, magenta, red)">
+                  <input type="color" value="${state.frameColor}" onchange="setFrameColor(this.value)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex justify-between items-center"><label class="text-xs font-medium text-gray-600">Border Width</label><span class="text-[10px] font-mono text-gray-400">${state.framePadding}px</span></div>
+              <input type="range" min="10" max="40" value="${state.framePadding}" oninput="state.framePadding=parseInt(this.value); renderPolaroidBox(); resizeCanvas();" class="w-full accent-pink-500" />
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex justify-between items-center"><label class="text-xs font-medium text-gray-600">Bottom Space</label><span class="text-[10px] font-mono text-gray-400">${state.bottomPadding}px</span></div>
+              <input type="range" min="40" max="140" value="${state.bottomPadding}" oninput="state.bottomPadding=parseInt(this.value); renderPolaroidBox(); resizeCanvas();" class="w-full accent-pink-500" />
+            </div>
+            
+            <div class="space-y-2.5">
+              <div class="flex justify-between items-center"><label class="text-xs font-medium text-gray-600">Shadow Strength</label><span class="text-[10px] font-mono text-gray-400">${state.shadowSize}</span></div>
+              <input type="range" min="0" max="50" value="${state.shadowSize}" oninput="state.shadowSize=parseInt(this.value); renderPolaroidBox()" class="w-full accent-pink-500" />
+            </div>
+
+            ${state.photos.some(p => p !== null) ? `
+              <div class="space-y-2.5 md:space-y-3 pt-4 border-t border-gray-100">
+                <label class="text-sm font-medium text-gray-700 flex items-center justify-between gap-2">
+                  <span class="flex items-center gap-2"><i class="ph-bold ph-arrows-out"></i> Zoom</span>
+                  ${state.layout === 'strip' ? `<span class="text-[10px] bg-pink-100 text-pink-600 px-2 py-0.5 rounded-full">Slot ${state.selectedSlot + 1}</span>` : ''}
+                </label>
+                <input type="range" min="0.5" max="3" step="0.1" value="${state.photoTransforms[state.selectedSlot].scale}" oninput="setZoom(parseFloat(this.value))" class="w-full accent-pink-500" />
+              </div>
+              
+              <div class="space-y-2.5 md:space-y-3 pt-4 border-t border-gray-100">
+                <label class="text-sm font-medium text-gray-700 flex items-center gap-2">✨ Filters</label>
+                <div class="grid grid-cols-3 gap-2">
+                  ${FILTERS.map(f => `
+                    <button onclick="setFilter('${f.value}')" class="py-2 px-1 text-[11px] md:text-xs font-medium rounded-lg transition-all ${state.photoFilter === f.value ? 'bg-pink-100 text-pink-600 border border-pink-300' : 'bg-gray-50 text-gray-600 border border-gray-200'}">
+                      ${f.name}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+          </div>
+        `;
+      }
+      
+      els.propertiesContent.innerHTML = html;
+    }
+
+    window.setEraser = (val) => { state.isEraser = val; renderToolUI(); };
+    window.setDrawColor = (val) => { state.drawColor = val; renderToolUI(); };
+    window.setFrameColor = (val) => { state.frameColor = val; renderPolaroidBox(); renderToolUI(); };
+    window.setLayout = (val) => { 
+      state.layout = val; 
+      state.selectedSlot = 0;
+      renderPolaroidBox(); 
+      renderToolUI(); 
+    };
+    window.setFilter = (val) => { state.photoFilter = val; renderPhotoSlots(); renderToolUI(); };
+    window.setZoom = (val) => { state.photoTransforms[state.selectedSlot].scale = val; renderPhotoSlots(); };
+    window.updateObject = (id, prop, val) => {
+      const obj = state.objects.find(o => o.id === id);
+      if(obj) obj[prop] = val;
+      renderObjects();
+      renderToolUI();
+    };
+    window.deleteObject = (id) => {
+      state.objects = state.objects.filter(o => o.id !== id);
+      state.selectedId = null;
+      renderObjects();
+      renderToolUI();
+    };
+
+    function addObject(type, specifics = {}) {
+      const newObj = {
+        id: Date.now().toString(),
+        type,
+        x: 50,
+        y: state.layout === 'strip' ? 100 + (Math.random()*100) : 50,
+        color: type === 'text' ? THEMES[0].text : state.drawColor,
+        opacity: 1,
+        ...specifics
+      };
+      state.objects.push(newObj);
+      state.selectedId = newObj.id;
+      state.activeTool = 'pointer';
+      if (window.innerWidth < 768) state.showMobileSettings = true;
+      renderObjects();
+      renderToolUI();
+    }
+
+    // Toolbar Tools
+    document.querySelectorAll('[data-tool]').forEach(el => {
+      el.addEventListener('click', () => {
+        const tool = el.dataset.tool;
+        if (tool === 'shapes') {
+          // Mobile open shapes panel (just default to pointer and show settings)
+          state.activeTool = 'pointer';
+          state.showMobileSettings = true;
+          addObject('shape', { shapeType: 'rect', width: 80, height: 80 });
+          return;
+        }
+
+        state.activeTool = tool;
+        if (tool === 'draw') state.isEraser = false;
+        if (tool === 'text') addObject('text', { text: 'Type here', fontSize: 24, fontBox: 'Inter' });
+        
+        if (window.innerWidth < 768 && tool === 'draw') state.showMobileSettings = true;
+        renderToolUI();
+      });
+    });
+
+    // Shapes buttons
+    document.querySelectorAll('[data-shape]').forEach(el => {
+      el.addEventListener('click', () => {
+        const shape = el.dataset.shape;
+        if(shape === 'rect') addObject('shape', { shapeType: 'rect', width: 100, height: 100 });
+        if(shape === 'circle') addObject('shape', { shapeType: 'circle', radius: 50 });
+        if(shape === 'triangle') addObject('shape', { shapeType: 'triangle', size: 100 });
+      });
+    });
+
+    // Deselect background click
+    document.getElementById('canvas-bg-overlay').addEventListener('click', () => {
+      state.selectedId = null;
+      state.showMobileSettings = false;
+      renderObjects();
+      renderToolUI();
+    });
+
+    // Mobile Settings Toggle
+    document.getElementById('mobile-settings-btn').addEventListener('click', () => {
+      state.showMobileSettings = !state.showMobileSettings;
+      state.activeTool = 'pointer';
+      state.selectedId = null;
+      renderObjects();
+      renderToolUI();
+    });
+    
+    document.getElementById('btn-close-settings').addEventListener('click', () => {
+      state.showMobileSettings = false;
+      renderToolUI();
+    });
+
+    // Upload functionality
+    document.getElementById('btn-upload').addEventListener('click', () => els.fileInput.click());
+    
+    els.fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          state.photos[state.selectedSlot] = event.target.result;
+          renderPhotoSlots();
+          renderToolUI();
+        };
+        reader.readAsDataURL(file);
+      }
+      e.target.value = null;
+    });
+
+    // Random Theme
+    document.getElementById('btn-random').addEventListener('click', () => {
+      const randomTheme = THEMES[Math.floor(Math.random() * THEMES.length)];
+      state.appBgColor = randomTheme.bg;
+      state.frameColor = randomTheme.frame;
+      state.drawColor = randomTheme.draw;
+      
+      if (Math.random() > 0.7) {
+        state.photoFilter = FILTERS[Math.floor(Math.random() * FILTERS.length)].value;
+      } else {
+        state.photoFilter = 'none';
+      }
+      
+      state.framePadding = Math.floor(Math.random() * 20) + 15;
+      state.bottomPadding = Math.floor(Math.random() * 60) + 60;
+      state.shadowSize = Math.floor(Math.random() * 30) + 10;
+      
+      state.objects.forEach(o => {
+        if(o.type === 'text') o.color = randomTheme.text;
+      });
+      
+      renderPolaroidBox();
+      renderObjects();
+      renderToolUI();
+    });
+
+    function handleResize() {
+      const width = window.innerWidth;
+      // Polaroid is 400px wide + padding roughly 440px
+      if (width < 440) {
+        state.mobileScale = width / 460;
+      } else {
+        state.mobileScale = 1;
+      }
+      els.exportWrapper.style.transform = `scale(${state.mobileScale})`;
+      resizeCanvas(); // Adjust canvas logical resolution based on scale
+    }
+    
+    window.addEventListener('resize', handleResize);
+
+    document.getElementById('btn-export').addEventListener('click', async () => {
+      state.selectedId = null;
+      state.isExporting = true;
+      state.showMobileSettings = false;
+      renderObjects(); // re-render objects to convert inputs to divs for screenshot
+      renderToolUI();
+      
+      // Wait for React/DOM to paint
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      const target = els.exportWrapper;
+      const originalTransform = target.style.transform;
+      
+      // Force 1:1 scale for High Quality Export
+      target.style.transform = `scale(1)`;
+      state.mobileScale = 1;
+      resizeCanvas();
+
+      try {
+        const canvas = await window.html2canvas(target, {
+          useCORS: true,
+          scale: 3, 
+          backgroundColor: null,
+          logging: false
+        });
+        
+        const dataUrl = canvas.toDataURL('image/png', 1.0);
+        const link = document.createElement('a');
+        link.download = 'my-polaroid.png';
+        link.href = dataUrl;
+        link.click();
+      } catch (error) {
+        console.error("Export failed", error);
+        alert("Failed to export image.");
+      } finally {
+        // Restore Mobile Scale
+        handleResize();
+        state.isExporting = false;
+        renderObjects(); // restore text inputs
+      }
+    });
+
+    // Initial Render Boot
+    handleResize();
+    renderToolUI();
+    renderPolaroidBox();
+    renderObjects();
+
+  </script>
+</body>
+</html>
